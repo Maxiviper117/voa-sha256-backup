@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/Maxiviper117/voa/internal/threadid"
 	"github.com/Maxiviper117/voa/ui"
 	"github.com/Maxiviper117/voa/unified"
 	"log"
@@ -11,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 )
 
@@ -36,7 +36,7 @@ func appLoop(mail *unified.Mailbox, events <-chan unified.Event, controls <-chan
 	a := unified.NewApp(mail)
 	defer a.Close()
 	emit := func(accepted bool, reason string) {
-		acks <- ack{accepted, reason, a.Revision, a.Board.Focus, a.Epoch[3], a.FocusToken, a.Board.Rows[3].Title.Peek(), a.Board.Rows[4].Title.Peek(), a.Board.Rows[3].Done.Peek(), a.Board.Rows[4].Done.Peek(), syscall.Gettid()}
+		acks <- ack{accepted, reason, a.Revision, a.Board.Focus, a.Epoch[3], a.FocusToken, a.Board.Rows[3].Title.Peek(), a.Board.Rows[4].Title.Peek(), a.Board.Rows[3].Done.Peek(), a.Board.Rows[4].Done.Peek(), threadid.Current()}
 	}
 	if e := a.Publish(); e != nil {
 		panic(e)
@@ -87,7 +87,7 @@ func main() {
 	flag.Parse()
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	renderTID := syscall.Gettid()
+	renderTID := threadid.Current()
 	w, e := ui.OpenBackend("Voa - Unified scene", 1160, 820, true)
 	if e != nil {
 		log.Fatal(e)

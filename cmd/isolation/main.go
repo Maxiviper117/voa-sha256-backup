@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/Maxiviper117/voa/bridge"
+	"github.com/Maxiviper117/voa/internal/threadid"
 	"github.com/Maxiviper117/voa/motion"
 	"github.com/Maxiviper117/voa/ui"
 	"log"
@@ -13,7 +14,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
-	"syscall"
 	"time"
 )
 
@@ -58,7 +58,7 @@ func application(mail *bridge.Mailbox, jobs <-chan struct{}, results chan<- stal
 			t1 := time.Now()
 			phase.Set(bridge.Recovered)
 			select {
-			case results <- stall{t0, t1, syscall.Gettid(), v}:
+			case results <- stall{t0, t1, threadid.Current(), v}:
 			case <-stop:
 				return
 			}
@@ -88,7 +88,7 @@ func main() {
 	// Keep window, events, GL context and renderer on one OS thread.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	renderTID := syscall.Gettid()
+	renderTID := threadid.Current()
 	w, e := ui.OpenBackend("Voa - Render isolation", 1160, 760, true)
 	if e != nil {
 		log.Fatal(e)

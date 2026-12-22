@@ -1,7 +1,10 @@
+//go:build linux || (windows && amd64)
+
 package ui
 
 /*
-#cgo linux LDFLAGS: -lSDL2 -lcairo -lharfbuzz -lrsvg-2 -lgobject-2.0 -lm
+#cgo LDFLAGS: -lSDL2 -lcairo -lharfbuzz -lrsvg-2 -lgobject-2.0 -lm
+#cgo windows LDFLAGS: -lfontconfig
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
@@ -54,6 +57,30 @@ void cairo_select_font_face(cairo_t*,const char*,int,int);
 void cairo_set_font_size(cairo_t*,double);
 void cairo_show_text(cairo_t*,const char*);
 void cairo_text_extents(cairo_t*,const char*,text_extents*);
+// Cairo's Windows toy font backend uses GDI. The atlas needs an FT face
+// so HarfBuzz shapes the same glyph indices that Cairo rasterizes.
+#ifdef _WIN32
+#include <fontconfig/fontconfig.h>
+typedef struct _cairo_font_face cairo_font_face_t;
+cairo_font_face_t* cairo_ft_font_face_create_for_pattern(FcPattern*);
+void cairo_set_font_face(cairo_t*,cairo_font_face_t*);
+void cairo_font_face_destroy(cairo_font_face_t*);
+#endif
+#include <stdbool.h>
+static void select_font(cairo_t*c,bool mono,bool bold){
+#ifdef _WIN32
+ if(!FcInit())return;
+ const char*name=mono?(bold?"Consolas:bold":"Consolas"):(bold?"Segoe UI:bold":"Segoe UI");
+ FcPattern*p=FcNameParse((const unsigned char*)name);
+ if(!p)return;
+ cairo_font_face_t*face=cairo_ft_font_face_create_for_pattern(p);
+ FcPatternDestroy(p);
+ cairo_set_font_face(c,face);
+ cairo_font_face_destroy(face);
+#else
+ cairo_select_font_face(c,mono?"DejaVu Sans Mono":"DejaVu Sans",0,bold);
+#endif
+}
 static void color(cairo_t*c,uint32_t rgb){cairo_set_source_rgb(c,((rgb>>16)&255)/255.0,((rgb>>8)&255)/255.0,(rgb&255)/255.0);}
 static void roundrect(cairo_t*c,double x,double y,double w,double h,double r){
  if(r<0.5){cairo_new_path(c);cairo_rectangle(c,x,y,w,h);return;}
@@ -373,17 +400,7 @@ func draw(c *C.cairo_t, node *Node) {
 		return
 	}
 	if node.kind != "box" {
-		family := "DejaVu Sans"
-		if s.Mono {
-			family = "DejaVu Sans Mono"
-		}
-		font := C.CString(family)
-		defer C.free(unsafe.Pointer(font))
-		bold := C.int(0)
-		if s.Bold {
-			bold = 1
-		}
-		C.cairo_select_font_face(c, font, 0, bold)
+		C.select_font(c, C.bool(s.Mono), C.bool(s.Bold))
 		C.cairo_set_font_size(c, C.double(s.Size))
 		label := C.CString(node.Label)
 		defer C.free(unsafe.Pointer(label))
@@ -705,17 +722,7 @@ func (a *AtlasRenderer) font(k fontKey) *C.cairo_scaled_font_t {
 	if f := a.fonts[k]; f != nil {
 		return f
 	}
-	family := "DejaVu Sans"
-	if k.mono {
-		family = "DejaVu Sans Mono"
-	}
-	n := C.CString(family)
-	defer C.free(unsafe.Pointer(n))
-	weight := C.int(0)
-	if k.bold {
-		weight = 1
-	}
-	C.cairo_select_font_face(a.w.c, n, 0, weight)
+	C.select_font(a.w.c, C.bool(k.mono), C.bool(k.bold))
 	C.cairo_set_font_size(a.w.c, C.double(k.size))
 	f := C.cairo_scaled_font_reference(C.cairo_get_scaled_font(a.w.c))
 	a.fonts[k] = f
