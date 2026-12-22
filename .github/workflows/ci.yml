@@ -28,7 +28,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-          go-version-file-latest-patch: true
 
       - name: Install Linux graphics dependencies
         if: runner.os == 'Linux'
